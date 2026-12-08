@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<body>
+<video id="v" controls muted width="640"></video>
+<pre id="log"></pre>
+<script>
+  const params = new URLSearchParams(location.search);
+  const version = params.get("v") || "1.7.4";
+  const src = params.get("src") || "stream/master.m3u8";
+  const out = document.getElementById("log");
+  const log = (m) => { out.textContent += `${performance.now().toFixed(0)}ms ${m}\n`; };
+  window.result = { version, eos: [], ended: false, stalled: false };
+  const s = document.createElement("script");
+  s.src = `https://cdn.jsdelivr.net/npm/hls.js@${version}/dist/hls.min.js`;
+  s.onload = () => {
+    log(`hls.js ${Hls.version}`);
+    const video = document.getElementById("v");
+    const hls = new Hls();
+    hls.on(Hls.Events.BUFFER_EOS, (_, d) => { window.result.eos.push(d.type ?? "all"); log(`BUFFER_EOS ${d.type}`); });
+    hls.on(Hls.Events.FRAG_BUFFERED, (_, d) => log(`FRAG_BUFFERED ${d.frag.type} sn=${d.frag.sn} [${d.frag.start.toFixed(4)}-${d.frag.end.toFixed(4)}]`));
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.details === "bufferStalledError") window.result.stalled = true; log(`ERROR ${d.details} fatal=${d.fatal}`); });
+    video.addEventListener("ended", () => { window.result.ended = true; log("video ended"); });
+    video.addEventListener("waiting", () => log(`waiting @${video.currentTime.toFixed(4)}`));
+    hls.loadSource(src);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => video.play());
+    window.snapshot = () => ({
+      ...window.result,
+      currentTime: video.currentTime,
+      duration: video.duration,
+      msReadyState: hls.media && video.srcObject == null ? hls.bufferController?.mediaSource?.readyState : null,
+      buffered: Array.from({ length: video.buffered.length }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]),
+    });
+  };
+  document.head.appendChild(s);
+</script>
+</body>
+</html>
